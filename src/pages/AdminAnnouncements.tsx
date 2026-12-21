@@ -4,14 +4,21 @@ import { Megaphone, Plus } from "lucide-react";
 import { useAppData, type NewAnnouncementInput } from "../store/AppDataContext";
 import Modal from "../components/Modal";
 import { formatFullDate } from "../dateUtils";
-import type { AnnouncementAudienceType, AnnouncementCategory } from "../types";
+import { isSupabaseConfigured } from "../lib/supabaseClient";
+import type { AnnouncementAudience, AnnouncementCategory } from "../types";
 
-const AUDIENCE_OPTIONS: { type: AnnouncementAudienceType; label: string }[] = [
-  { type: "school", label: "Entire School" },
-  { type: "grade", label: "Grade 9" },
-  { type: "teachers", label: "All Teachers" },
-  { type: "parents", label: "All Parents" },
-];
+/** One "Send to" choice — `key` is unique even when several options share an audience type (e.g. grades). */
+type AudienceOption = { key: string; audience: AnnouncementAudience };
+
+/** Real mode offers one option per grade that actually has students; demo mode keeps its sample Grade 9. */
+function buildAudienceOptions(grades: number[]): AudienceOption[] {
+  return [
+    { key: "school", audience: { type: "school", label: "Entire School" } },
+    ...grades.map((g): AudienceOption => ({ key: `grade-${g}`, audience: { type: "grade", label: `Grade ${g}`, grade: g } })),
+    { key: "teachers", audience: { type: "teachers", label: "All Teachers" } },
+    { key: "parents", audience: { type: "parents", label: "All Parents" } },
+  ];
+}
 
 const CATEGORY_OPTIONS: AnnouncementCategory[] = ["general", "academic", "event", "transport", "closure"];
 
@@ -81,10 +88,14 @@ export default function AdminAnnouncements() {
 }
 
 function CreateAnnouncementModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { addAnnouncement } = useAppData();
+  const { addAnnouncement, realStudents } = useAppData();
+  const schoolGrades = isSupabaseConfigured
+    ? [...new Set(realStudents.map((s) => s.grade).filter((g): g is number => g !== null))].sort((a, b) => a - b)
+    : [9];
+  const audienceOptions = buildAudienceOptions(schoolGrades);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
-  const [audienceType, setAudienceType] = useState<AnnouncementAudienceType>("school");
+  const [audienceKey, setAudienceKey] = useState("school");
   const [category, setCategory] = useState<AnnouncementCategory>("general");
   const [important, setImportant] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
@@ -92,7 +103,7 @@ function CreateAnnouncementModal({ open, onClose }: { open: boolean; onClose: ()
   const reset = () => {
     setTitle("");
     setBody("");
-    setAudienceType("school");
+    setAudienceKey("school");
     setCategory("general");
     setImportant(false);
     setConfirmed(false);
@@ -101,16 +112,13 @@ function CreateAnnouncementModal({ open, onClose }: { open: boolean; onClose: ()
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!title.trim() || !body.trim()) return;
-    const audienceOption = AUDIENCE_OPTIONS.find((o) => o.type === audienceType)!;
+    const option = audienceOptions.find((o) => o.key === audienceKey) ?? audienceOptions[0];
     const input: NewAnnouncementInput = {
       title: title.trim(),
       body: body.trim(),
       important,
       category,
-      audience:
-        audienceType === "grade"
-          ? { type: "grade", label: audienceOption.label, grade: 9 }
-          : { type: audienceType, label: audienceOption.label },
+      audience: option.audience,
     };
     addAnnouncement(input);
     setConfirmed(true);
@@ -169,13 +177,13 @@ function CreateAnnouncementModal({ open, onClose }: { open: boolean; onClose: ()
             <label className="block">
               <span className="block text-xs font-medium text-slate-500 mb-1">Send to</span>
               <select
-                value={audienceType}
-                onChange={(e) => setAudienceType(e.target.value as AnnouncementAudienceType)}
+                value={audienceKey}
+                onChange={(e) => setAudienceKey(e.target.value)}
                 className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-blue"
               >
-                {AUDIENCE_OPTIONS.map((o) => (
-                  <option key={o.type} value={o.type}>
-                    {o.label}
+                {audienceOptions.map((o) => (
+                  <option key={o.key} value={o.key}>
+                    {o.audience.label}
                   </option>
                 ))}
               </select>

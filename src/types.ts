@@ -377,6 +377,8 @@ export interface TeacherExamSummary {
   weightPercent?: number;
   /** How many students this exam applies to (its whole class roster, if not further targeted). */
   assignedCount: number;
+  /** The students this exam applies to, sorted by name — who the teacher enters grades for. */
+  assignedStudents: { id: string; name: string }[];
   grades: QuizResultRow[];
 }
 

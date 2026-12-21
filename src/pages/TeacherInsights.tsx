@@ -36,7 +36,7 @@ const ATTENDANCE_STYLE: Record<AttendanceStatus, { label: string; icon: typeof C
 
 export default function TeacherInsights() {
   const { profile } = useAuth();
-  const { realStudents, teacherAssignmentResults, teacherQuizResults, attendanceRecords } = useAppData();
+  const { myTeacherStudents, teacherAssignmentResults, teacherQuizResults, attendanceRecords } = useAppData();
   const [expandedStudentId, setExpandedStudentId] = useState<string | null>(null);
   const [detailTab, setDetailTab] = useState<DetailTab>("quizzes");
 
@@ -63,7 +63,7 @@ export default function TeacherInsights() {
     myAttendance.map((r) => ({ ts: r.date, pct: r.status !== "absent" ? 100 : 0 })),
   );
 
-  const perStudent: StudentMetrics[] = realStudents.map((s) => {
+  const perStudent: StudentMetrics[] = myTeacherStudents.map((s) => {
     const grades = gradedRows.filter((r) => r.studentId === s.id).map((r) => r.ratio * 100);
     const quizzes = quizRows.filter((r) => r.studentId === s.id).map((r) => r.ratio * 100);
     const attendance = myAttendance.filter((r) => r.studentId === s.id);
@@ -152,7 +152,7 @@ export default function TeacherInsights() {
         </div>
         {perStudent.length === 0 ? (
           <div className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center text-slate-400 text-sm">
-            No student accounts yet.
+            No students in your classes yet.
           </div>
         ) : (
           <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">

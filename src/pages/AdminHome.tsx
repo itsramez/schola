@@ -20,7 +20,7 @@ import { StatCard } from "./admin/adminShared";
 import { isSupabaseConfigured } from "../lib/supabaseClient";
 
 export default function AdminHome() {
-  const { realStudents, subjects } = useAppData();
+  const { realStudents, subjects, classes } = useAppData();
   const { profile, schoolName } = useAuth();
   const isReal = isSupabaseConfigured && profile?.role === "admin";
   const persona = useCurrentPersona();
@@ -45,11 +45,13 @@ export default function AdminHome() {
       {/* Analytics */}
       <section>
         <h2 className="font-bold text-lg text-navy mb-3">School Analytics</h2>
-        <div className={`grid grid-cols-2 gap-3 ${isReal ? "" : "lg:grid-cols-4"}`}>
+        <div className={`grid grid-cols-2 gap-3 ${isReal ? "sm:grid-cols-3" : "lg:grid-cols-4"}`}>
           {isReal ? (
             <>
               <StatCard icon={GraduationCap} value={realStudents.length.toLocaleString()} label="Students" />
+              {/* Real-mode subjects are derived one per teacher account, so this is the teacher count. */}
               <StatCard icon={UserCog} value={subjects.length.toLocaleString()} label="Teachers" />
+              <StatCard icon={BookOpen} value={classes.length.toLocaleString()} label="Classes" />
             </>
           ) : (
             <>

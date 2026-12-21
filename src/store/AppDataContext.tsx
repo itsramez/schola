@@ -387,7 +387,9 @@ interface AppDataContextValue {
   assignments: Assignment[];
   attendanceRecords: AttendanceRecord[];
   riskSnapshots: StudentRiskSnapshot[];
-  realStudents: { id: string; name: string }[];
+  realStudents: { id: string; name: string; grade: number | null }[];
+  /** Unique students across the current teacher's own classes, sorted by name — empty for non-teachers. */
+  myTeacherStudents: { id: string; name: string; grade: number | null }[];
   teacherAssignmentResults: TeacherAssignmentSummary[];
   quizzes: Quiz[];
   teacherQuizResults: TeacherQuizSummary[];
@@ -1030,6 +1032,22 @@ function RealAppDataProvider({ profile, children }: { profile: SchoolUserRecord;
     return classRosterStudentIds(cls).map((id) => ({ id, name: usersById.get(id)?.name ?? "Student" }));
   };
 
+  /** Unique students across this teacher's classes (a student in two of their classes appears once). */
+  const myTeacherStudents = useMemo((): { id: string; name: string; grade: number | null }[] => {
+    const ids = new Set<string>();
+    for (const c of myTeacherClasses) {
+      const raw = rawClasses.find((r) => r.id === c.id);
+      if (raw) for (const id of classRosterStudentIds(raw)) ids.add(id);
+    }
+    return [...ids]
+      .map((id) => {
+        const u = usersById.get(id);
+        return { id, name: u?.name ?? "Student", grade: u?.grade ?? null };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [myTeacherClasses, rawClasses, usersById, students, rawClassEnrollments]);
+
   const createClassFn = async (input: {
     teacherId: string;
     subjectId: string;
@@ -1626,7 +1644,9 @@ function RealAppDataProvider({ profile, children }: { profile: SchoolUserRecord;
     return rawAssignments
       .filter((a) => a.teacher_id === profile.id)
       .map((a) => {
-        const targetIds = a.assigned_student_ids ?? students.map((s) => s.id);
+        // Targeted students if any, else the assignment's class roster (legacy assignments with no class: everyone).
+        const cls = a.class_id ? classByIdMap.get(a.class_id) : undefined;
+        const targetIds = a.assigned_student_ids ?? (cls ? classRosterStudentIds(cls) : students.map((s) => s.id));
         return {
           assignmentId: a.id,
           title: a.title,
@@ -1646,7 +1666,8 @@ function RealAppDataProvider({ profile, children }: { profile: SchoolUserRecord;
           }),
         };
       });
-  }, [rawAssignments, submissionByKey, usersById, profile.id, students]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rawAssignments, submissionByKey, usersById, profile.id, students, classByIdMap, rawClassEnrollments]);
 
   useEffect(() => {
     if (mergedAssignments.length === 0) return;
@@ -1699,6 +1720,13 @@ function RealAppDataProvider({ profile, children }: { profile: SchoolUserRecord;
   }, [profile, students, rawAttendance, sortedRawAssignments, submissionByKey, rawQuizAttempts]);
 
   const subjectIdsForVisibility = useMemo(() => subjectList.map((s) => s.id), [subjectList]);
+  // A "class" announcement stores the sending teacher's id. A student (or their parent) sees it only if
+  // the student is enrolled in one of that teacher's classes; teachers keep seeing every class notice.
+  const enrolledTeacherIds = useMemo(() => new Set(myEnrolledClasses.map((c) => c.teacherId)), [myEnrolledClasses]);
+  const isClassAudienceVisible = (teacherId: string | undefined): boolean =>
+    profile.role === "student" || profile.role === "parent"
+      ? enrolledTeacherIds.has(teacherId ?? "")
+      : subjectIdsForVisibility.includes(teacherId ?? "");
 
   const announcements = useMemo(() => {
     // Admins oversee every announcement they or any teacher sent, regardless of audience.
@@ -1710,17 +1738,15 @@ function RealAppDataProvider({ profile, children }: { profile: SchoolUserRecord;
     return rawAnnouncements
       .map(toAnnouncement)
       .filter((a) => {
-        if (a.audience.type === "class") {
-          // Every real student is enrolled in every real teacher's class.
-          return subjectIdsForVisibility.includes(a.audience.subjectId ?? "");
-        }
+        if (a.audience.type === "class") return isClassAudienceVisible(a.audience.subjectId);
         if (a.audience.type === "grade") return a.audience.grade === myGrade;
         if (a.audience.type === "students") return myId ? (a.audience.studentIds?.includes(myId) ?? false) : false;
         if (a.audience.type === "school") return true;
         return false;
       })
       .sort((a, b) => b.date.localeCompare(a.date));
-  }, [rawAnnouncements, perspectiveStudentId, usersById, subjectIdsForVisibility, profile.role]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rawAnnouncements, perspectiveStudentId, usersById, subjectIdsForVisibility, enrolledTeacherIds, profile.role]);
 
   const announcementsForParent = useMemo(() => {
     const myId = perspectiveStudentId;
@@ -1730,14 +1756,15 @@ function RealAppDataProvider({ profile, children }: { profile: SchoolUserRecord;
       .filter((a) => {
         if (a.audience.type === "parents") return true;
         if (a.audience.type === "teachers") return false;
-        if (a.audience.type === "class") return subjectIdsForVisibility.includes(a.audience.subjectId ?? "");
+        if (a.audience.type === "class") return isClassAudienceVisible(a.audience.subjectId);
         if (a.audience.type === "grade") return a.audience.grade === myGrade;
         if (a.audience.type === "students") return myId ? (a.audience.studentIds?.includes(myId) ?? false) : false;
         if (a.audience.type === "school") return true;
         return false;
       })
       .sort((a, b) => b.date.localeCompare(a.date));
-  }, [rawAnnouncements, perspectiveStudentId, usersById, subjectIdsForVisibility]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rawAnnouncements, perspectiveStudentId, usersById, subjectIdsForVisibility, enrolledTeacherIds]);
 
   const quizAttemptByKey = useMemo(() => {
     const m = new Map<string, RawQuizAttempt>();
@@ -1919,30 +1946,42 @@ function RealAppDataProvider({ profile, children }: { profile: SchoolUserRecord;
   }, [rawQuizzes, rawQuizAttempts, usersById, profile.id, students.length, quizWeightOverrideByKey, rawClasses, rawClassEnrollments]);
 
   const teacherExamResults = useMemo((): TeacherExamSummary[] => {
+    // Who an exam is for: its targeted students if any, else its class roster (legacy exams with no class: everyone).
+    const examTargetIds = (e: RawExam): string[] => {
+      if (e.assigned_student_ids) return e.assigned_student_ids;
+      const cls = e.class_id ? classByIdMap.get(e.class_id) : undefined;
+      return cls ? classRosterStudentIds(cls) : students.map((s) => s.id);
+    };
     return rawExams
       .filter((e) => e.teacher_id === profile.id)
-      .map((e) => ({
-        examId: e.id,
-        classId: e.class_id ?? undefined,
-        title: e.title,
-        subjectLabel: e.subject_label,
-        kind: e.kind,
-        date: e.date,
-        weightPercent: e.weight_percent ?? undefined,
-        assignedCount: e.assigned_student_ids?.length ?? rosterSizeForClass(e.class_id),
-        grades: rawExamGrades
-          .filter((g) => g.exam_id === e.id)
-          .map((g) => ({
-            studentId: g.student_id,
-            studentName: usersById.get(g.student_id)?.name ?? "Student",
-            score: g.score,
-            outOf: g.out_of,
-            submittedAt: g.graded_at,
-            weightPercent: examWeightOverrideByKey.get(`${e.id}::${g.student_id}`) ?? e.weight_percent ?? undefined,
-          })),
-      }));
+      .map((e) => {
+        const assignedStudents = examTargetIds(e)
+          .map((id) => ({ id, name: usersById.get(id)?.name ?? "Student" }))
+          .sort((a, b) => a.name.localeCompare(b.name));
+        return {
+          examId: e.id,
+          classId: e.class_id ?? undefined,
+          title: e.title,
+          subjectLabel: e.subject_label,
+          kind: e.kind,
+          date: e.date,
+          weightPercent: e.weight_percent ?? undefined,
+          assignedCount: assignedStudents.length,
+          assignedStudents,
+          grades: rawExamGrades
+            .filter((g) => g.exam_id === e.id)
+            .map((g) => ({
+              studentId: g.student_id,
+              studentName: usersById.get(g.student_id)?.name ?? "Student",
+              score: g.score,
+              outOf: g.out_of,
+              submittedAt: g.graded_at,
+              weightPercent: examWeightOverrideByKey.get(`${e.id}::${g.student_id}`) ?? e.weight_percent ?? undefined,
+            })),
+        };
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rawExams, rawExamGrades, usersById, profile.id, students.length, examWeightOverrideByKey, rawClasses, rawClassEnrollments]);
+  }, [rawExams, rawExamGrades, usersById, profile.id, students, examWeightOverrideByKey, classByIdMap, rawClassEnrollments]);
 
   const submitQuizAnswers = async (quizId: string, answers: number[]): Promise<QuizSubmitResult> => {
     if (!perspectiveStudentId) throw new Error("Only a student can take a quiz");
@@ -2125,7 +2164,8 @@ function RealAppDataProvider({ profile, children }: { profile: SchoolUserRecord;
     assignments,
     attendanceRecords,
     riskSnapshots,
-    realStudents: students.map((s) => ({ id: s.id, name: s.name })),
+    realStudents: students.map((s) => ({ id: s.id, name: s.name, grade: s.grade ?? null })),
+    myTeacherStudents,
     teacherAssignmentResults,
     quizzes,
     teacherQuizResults,
@@ -2401,6 +2441,7 @@ function MockAppDataProvider({ children }: { children: ReactNode }) {
         date: e.date,
         weightPercent: e.weightPercent,
         assignedCount: 1,
+        assignedStudents: [{ id: CURRENT_STUDENT_ID, name: "Amara Silva" }],
         grades: grade
           ? [
               {
@@ -2527,6 +2568,7 @@ function MockAppDataProvider({ children }: { children: ReactNode }) {
       },
     ],
     realStudents: [],
+    myTeacherStudents: [],
     teacherAssignmentResults: assignments.map((a) => ({
       assignmentId: a.id,
       title: a.title,

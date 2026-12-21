@@ -52,24 +52,33 @@ export default function AdminAcademics() {
 }
 
 function ClassesSection() {
-  const { subjects, realStudents } = useAppData();
+  const { classes } = useAppData();
 
   if (isSupabaseConfigured) {
+    const sorted = [...classes].sort(
+      (a, b) => a.subjectName.localeCompare(b.subjectName) || a.teacherName.localeCompare(b.teacherName),
+    );
     return (
       <>
         <DirectoryNote>
-          Every real teacher's class — {realStudents.length} student{realStudents.length === 1 ? "" : "s"} total,
-          all enrolled in each.
+          {classes.length} class{classes.length === 1 ? "" : "es"} — to add or remove a class, or edit its roster,
+          open its subject in the Subjects tab.
         </DirectoryNote>
         <div className="space-y-2">
-          {subjects.length === 0 && <p className="text-sm text-slate-400 px-1">No teacher accounts yet.</p>}
-          {subjects.map((s) => (
-            <div key={s.id} className="flex items-center justify-between rounded-lg border border-slate-100 p-2.5">
-              <div>
-                <p className="text-sm font-medium text-slate-800">{s.name}</p>
-                <p className="text-xs text-slate-400">{s.teacher}</p>
+          {sorted.length === 0 && (
+            <p className="text-sm text-slate-400 px-1">No classes yet — create one from the Subjects tab.</p>
+          )}
+          {sorted.map((c) => (
+            <div key={c.id} className="flex items-center justify-between gap-3 rounded-lg border border-slate-100 p-2.5">
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-slate-800 truncate">{c.subjectName}</p>
+                <p className="text-xs text-slate-400 truncate">
+                  {c.teacherName} · {c.rosterMode === "section" ? `Section: ${c.sectionName ?? "—"}` : "Manual roster"}
+                </p>
               </div>
-              <span className="text-sm font-semibold text-slate-500">{realStudents.length} students</span>
+              <span className="shrink-0 text-sm font-semibold text-slate-500">
+                {c.studentCount} student{c.studentCount === 1 ? "" : "s"}
+              </span>
             </div>
           ))}
         </div>

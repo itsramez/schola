@@ -1152,11 +1152,12 @@ function EnterGradesModal({
   exam: TeacherExamSummary;
   onClose: () => void;
 }) {
-  const { setExamGrade, realStudents } = useAppData();
+  const { setExamGrade } = useAppData();
+  const students = exam.assignedStudents;
   const gradeByStudent = new Map(exam.grades.map((g) => [g.studentId, g]));
   const [drafts, setDrafts] = useState<Record<string, string>>(() => {
     const init: Record<string, string> = {};
-    for (const s of realStudents) {
+    for (const s of students) {
       const g = gradeByStudent.get(s.id);
       init[s.id] = g ? String(g.score) : "";
     }
@@ -1168,7 +1169,7 @@ function EnterGradesModal({
   const save = async () => {
     setSaving(true);
     const parsedOutOf = Number(outOf) || 100;
-    for (const s of realStudents) {
+    for (const s of students) {
       const raw = drafts[s.id]?.trim();
       if (!raw) continue;
       const score = Number(raw);
@@ -1194,10 +1195,10 @@ function EnterGradesModal({
           />
         </Field>
         <div className="max-h-72 overflow-y-auto rounded-lg border border-slate-200 divide-y divide-slate-100">
-          {realStudents.length === 0 && (
-            <p className="px-3 py-3 text-sm text-slate-400">No student accounts yet.</p>
+          {students.length === 0 && (
+            <p className="px-3 py-3 text-sm text-slate-400">No students are assigned to this exam.</p>
           )}
-          {realStudents.map((s) => (
+          {students.map((s) => (
             <div key={s.id} className="flex items-center gap-3 px-3 py-2">
               <p className="flex-1 min-w-0 truncate text-sm text-slate-700">{s.name}</p>
               <input
@@ -1212,7 +1213,7 @@ function EnterGradesModal({
         </div>
         <button
           onClick={save}
-          disabled={saving || realStudents.length === 0}
+          disabled={saving || students.length === 0}
           className="w-full rounded-lg bg-blue px-4 py-2.5 text-sm font-semibold text-white hover:brightness-95 disabled:opacity-50"
         >
           {saving ? "Saving…" : "Save Grades"}

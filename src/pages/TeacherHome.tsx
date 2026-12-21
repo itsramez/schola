@@ -21,7 +21,7 @@ import LauncherTile from "../components/LauncherTile";
 import { getGreeting, formatFullDate, toIsoDate } from "../dateUtils";
 import { useAuth } from "../store/AuthContext";
 import { isSupabaseConfigured } from "../lib/supabaseClient";
-import type { AnnouncementAudienceType, AnnouncementCategory, AttendanceStatus } from "../types";
+import type { AnnouncementAudience, AnnouncementCategory, AttendanceStatus } from "../types";
 
 /** Resolves to the real signed-in teacher's own name/subject when Supabase is configured, else the demo teacher. */
 function useEffectiveTeacher() {
@@ -119,27 +119,58 @@ export default function TeacherHome() {
 
 const CATEGORY_OPTIONS: AnnouncementCategory[] = ["general", "academic", "event", "transport", "closure"];
 
+/** One "Send to" choice — `key` is unique even when several options share an audience type (e.g. grades). */
+type AudienceOption = { key: string; audience: AnnouncementAudience };
+
 function CreateAnnouncementModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { addAnnouncement, realStudents } = useAppData();
+  const { addAnnouncement, myTeacherClasses, myTeacherStudents } = useAppData();
   const teacher = useEffectiveTeacher();
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
-  const [audienceType, setAudienceType] = useState<AnnouncementAudienceType>("school");
+  const [audienceKey, setAudienceKey] = useState("school");
   const [category, setCategory] = useState<AnnouncementCategory>("general");
   const [important, setImportant] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
 
-  const audienceOptions: { type: AnnouncementAudienceType; label: string }[] = [
-    { type: "school", label: "Entire School" },
-    { type: "grade", label: "Grade 9" },
-    { type: "class", label: `My Class — ${teacher.subjectName}` },
-    { type: "students", label: teacher.isReal ? "All current students" : "Just Amara Silva" },
-  ];
+  // Real mode: one option per grade among this teacher's own students, and "My Class" only if they
+  // teach a class. A "class" announcement reaches the students enrolled in this teacher's classes.
+  const myGrades = [
+    ...new Set(myTeacherStudents.map((s) => s.grade).filter((g): g is number => g !== null)),
+  ].sort((a, b) => a - b);
+  const mySubjectNames = [...new Set(myTeacherClasses.map((c) => c.subjectName))].join(", ");
+  const audienceOptions: AudienceOption[] = teacher.isReal
+    ? [
+        { key: "school", audience: { type: "school", label: "Entire School" } },
+        ...myGrades.map(
+          (g): AudienceOption => ({ key: `grade-${g}`, audience: { type: "grade", label: `Grade ${g}`, grade: g } }),
+        ),
+        ...(myTeacherClasses.length > 0
+          ? [
+              {
+                key: "class",
+                audience: {
+                  type: "class",
+                  label: `${myTeacherClasses.length > 1 ? "My Classes" : "My Class"} — ${mySubjectNames}`,
+                  subjectId: teacher.classSubjectId,
+                },
+              } satisfies AudienceOption,
+            ]
+          : []),
+      ]
+    : [
+        { key: "school", audience: { type: "school", label: "Entire School" } },
+        { key: "grade-9", audience: { type: "grade", label: "Grade 9", grade: 9 } },
+        {
+          key: "class",
+          audience: { type: "class", label: `My Class — ${teacher.subjectName}`, subjectId: teacher.classSubjectId },
+        },
+        { key: "students", audience: { type: "students", label: "Just Amara Silva", studentIds: ["amara-silva"] } },
+      ];
 
   const reset = () => {
     setTitle("");
     setBody("");
-    setAudienceType("school");
+    setAudienceKey("school");
     setCategory("general");
     setImportant(false);
     setConfirmed(false);
@@ -148,24 +179,13 @@ function CreateAnnouncementModal({ open, onClose }: { open: boolean; onClose: ()
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!title.trim() || !body.trim()) return;
-    const audienceOption = audienceOptions.find((o) => o.type === audienceType)!;
+    const option = audienceOptions.find((o) => o.key === audienceKey) ?? audienceOptions[0];
     const input: NewAnnouncementInput = {
       title: title.trim(),
       body: body.trim(),
       important,
       category,
-      audience:
-        audienceType === "grade"
-          ? { type: "grade", label: audienceOption.label, grade: 9 }
-          : audienceType === "class"
-            ? { type: "class", label: audienceOption.label, subjectId: teacher.classSubjectId }
-            : audienceType === "students"
-              ? {
-                  type: "students",
-                  label: audienceOption.label,
-                  studentIds: teacher.isReal ? realStudents.map((s) => s.id) : ["amara-silva"],
-                }
-              : { type: "school", label: audienceOption.label },
+      audience: option.audience,
     };
     addAnnouncement(input);
     setConfirmed(true);
@@ -223,13 +243,13 @@ function CreateAnnouncementModal({ open, onClose }: { open: boolean; onClose: ()
           <div className="grid grid-cols-2 gap-3">
             <Field label="Send to">
               <select
-                value={audienceType}
-                onChange={(e) => setAudienceType(e.target.value as AnnouncementAudienceType)}
+                value={audienceKey}
+                onChange={(e) => setAudienceKey(e.target.value)}
                 className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-blue"
               >
                 {audienceOptions.map((o) => (
-                  <option key={o.type} value={o.type}>
-                    {o.label}
+                  <option key={o.key} value={o.key}>
+                    {o.audience.label}
                   </option>
                 ))}
               </select>

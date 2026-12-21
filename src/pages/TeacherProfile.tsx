@@ -6,12 +6,14 @@ import { useCurrentPersona } from "../hooks/useCurrentPersona";
 import { isSupabaseConfigured } from "../lib/supabaseClient";
 
 export default function TeacherProfile() {
-  const { getSubject, realStudents } = useAppData();
+  const { getSubject, myTeacherClasses, myTeacherStudents } = useAppData();
   const { profile, schoolName } = useAuth();
   const isReal = isSupabaseConfigured && profile?.role === "teacher";
   const persona = useCurrentPersona();
   const subject = isReal ? undefined : getSubject(teacherProfile.subjectId);
-  const totalStudents = isReal ? realStudents.length : teacherSections.reduce((sum, s) => sum + s.studentCount, 0);
+  const totalStudents = isReal
+    ? myTeacherStudents.length
+    : teacherSections.reduce((sum, s) => sum + s.studentCount, 0);
 
   return (
     <div className="space-y-6">
@@ -31,12 +33,10 @@ export default function TeacherProfile() {
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        {!isReal && (
-          <div className="rounded-xl border border-slate-200 bg-white p-4">
-            <p className="text-2xl font-bold text-navy">{teacherSections.length}</p>
-            <p className="text-xs text-slate-500 mt-0.5">Sections taught</p>
-          </div>
-        )}
+        <div className="rounded-xl border border-slate-200 bg-white p-4">
+          <p className="text-2xl font-bold text-navy">{isReal ? myTeacherClasses.length : teacherSections.length}</p>
+          <p className="text-xs text-slate-500 mt-0.5">{isReal ? "Classes taught" : "Sections taught"}</p>
+        </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4">
           <p className="text-2xl font-bold text-navy">{totalStudents}</p>
           <p className="text-xs text-slate-500 mt-0.5">Students total</p>
