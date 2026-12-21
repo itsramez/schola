@@ -1,6 +1,8 @@
 import { Bus, GraduationCap, Megaphone, PartyPopper, School, Users } from "lucide-react";
 import { useAppData } from "../store/AppDataContext";
 import { useRole } from "../store/RoleContext";
+import { useAuth } from "../store/AuthContext";
+import { isSupabaseConfigured } from "../lib/supabaseClient";
 import { formatFullDate } from "../dateUtils";
 import type { AnnouncementCategory } from "../types";
 
@@ -22,6 +24,7 @@ const AUDIENCE_ICON: Record<string, typeof Users> = {
 export default function Announcements() {
   const { role } = useRole();
   const { announcements, announcementsForParent } = useAppData();
+  const { schoolName } = useAuth();
   const visible = role === "parent" ? announcementsForParent : announcements;
 
   return (
@@ -31,7 +34,9 @@ export default function Announcements() {
           <Megaphone className="h-6 w-6" />
           <h1 className="text-2xl font-bold">School News</h1>
         </div>
-        <p className="text-slate-500 mt-1">Announcements from Schola Academy, newest first.</p>
+        <p className="text-slate-500 mt-1">
+          Announcements from {isSupabaseConfigured ? schoolName ?? "your school" : "Schola Academy"}, newest first.
+        </p>
       </header>
 
       <div className="space-y-3">
