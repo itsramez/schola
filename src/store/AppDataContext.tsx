@@ -1708,16 +1708,27 @@ function RealAppDataProvider({ profile, children }: { profile: SchoolUserRecord;
     if (profile.role !== "teacher" && profile.role !== "admin" && profile.role !== "parent") return [];
     const targetStudents =
       profile.role === "parent" ? students.filter((s) => s.id === profile.linked_student_id) : students;
+    // Only a student's own assignments count toward their risk: targeted at them, else given to a
+    // class they're in (legacy assignments with no class apply to everyone).
+    const rosterByClassId = new Map(rawClasses.map((c) => [c.id, new Set(classRosterStudentIds(c))]));
+    const appliesTo = (a: RawAssignment, studentId: string): boolean => {
+      if (a.assigned_student_ids) return a.assigned_student_ids.includes(studentId);
+      const roster = a.class_id ? rosterByClassId.get(a.class_id) : undefined;
+      return roster ? roster.has(studentId) : true;
+    };
     return targetStudents.map((s) => ({
       studentId: s.id,
       studentName: s.name,
       attendanceRecords: rawAttendance.filter((r) => r.student_id === s.id).map((r) => toAttendanceRecord(r, s.name)),
-      assignments: sortedRawAssignments.map((a) => toAssignment(a, submissionByKey.get(`${a.id}::${s.id}`))),
+      assignments: sortedRawAssignments
+        .filter((a) => appliesTo(a, s.id))
+        .map((a) => toAssignment(a, submissionByKey.get(`${a.id}::${s.id}`))),
       quizScores: rawQuizAttempts
         .filter((a) => a.student_id === s.id)
         .map((a) => ({ score: a.score, outOf: a.out_of, submittedAt: a.submitted_at })),
     }));
-  }, [profile, students, rawAttendance, sortedRawAssignments, submissionByKey, rawQuizAttempts]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile, students, rawAttendance, sortedRawAssignments, submissionByKey, rawQuizAttempts, rawClasses, rawClassEnrollments]);
 
   const subjectIdsForVisibility = useMemo(() => subjectList.map((s) => s.id), [subjectList]);
   // A "class" announcement stores the sending teacher's id. A student (or their parent) sees it only if
