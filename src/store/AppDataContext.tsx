@@ -1738,6 +1738,7 @@ function RealAppDataProvider({ profile, children }: { profile: SchoolUserRecord;
     return rawAnnouncements
       .map(toAnnouncement)
       .filter((a) => {
+        if (a.audience.type === "teachers") return profile.role === "teacher";
         if (a.audience.type === "class") return isClassAudienceVisible(a.audience.subjectId);
         if (a.audience.type === "grade") return a.audience.grade === myGrade;
         if (a.audience.type === "students") return myId ? (a.audience.studentIds?.includes(myId) ?? false) : false;
