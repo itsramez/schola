@@ -5,7 +5,7 @@ import { useMessaging } from "../../store/MessagingContext";
 import { CURRENT_STUDENT_ID } from "../../data/mockData";
 import { getSubjectIcon } from "../../subjectIcons";
 import { currentTimeHHMM, formatMessageDay, formatMessageTime, isWithinHours } from "../../dateUtils";
-import type { Conversation, Subject } from "../../types";
+import type { Conversation, MessageAuthorRole, Subject } from "../../types";
 import ComposeBox from "./ComposeBox";
 import ComposerNotice from "./ComposerNotice";
 
@@ -13,7 +13,7 @@ function conversationDisplay(c: Conversation, getSubject: (id: string) => Subjec
   if (c.real) {
     return {
       title: c.real.otherUserName,
-      subtitle: c.real.otherUserRole === "admin" ? "School Administration" : "Teacher",
+      subtitle: c.real.subtitle ?? (c.real.otherUserRole === "admin" ? "School Administration" : "Teacher"),
       Icon: c.real.otherUserRole === "admin" ? ShieldCheck : UserCog,
       color: "#2563EB",
     };
@@ -26,7 +26,17 @@ function conversationDisplay(c: Conversation, getSubject: (id: string) => Subjec
   return { title: subject.teacher, subtitle: subject.name, Icon: getSubjectIcon(subject.icon), color: subject.color };
 }
 
-export default function DirectMessages() {
+export default function DirectMessages({
+  viewerRole = "student",
+  initialOtherUserId,
+  emptyText = "No one to message yet.",
+}: {
+  /** Whose bubbles show on the right — the role of the person viewing. */
+  viewerRole?: MessageAuthorRole;
+  /** Opens the thread with this person once the list loads (e.g. a "Message teacher" link). */
+  initialOtherUserId?: string;
+  emptyText?: string;
+} = {}) {
   const { getSubject } = useAppData();
   const {
     conversations: allConversations,
@@ -43,8 +53,21 @@ export default function DirectMessages() {
       (c.kind === "admin-student" && c.studentId === CURRENT_STUDENT_ID),
   );
 
-  const [selectedId, setSelectedId] = useState(conversations[0]?.id ?? "");
-  const [showThreadOnMobile, setShowThreadOnMobile] = useState(false);
+  const requested = initialOtherUserId
+    ? conversations.find((c) => c.real?.otherUserId === initialOtherUserId)
+    : undefined;
+  const [selectedId, setSelectedId] = useState((requested ?? conversations[0])?.id ?? "");
+  const [showThreadOnMobile, setShowThreadOnMobile] = useState(!!requested);
+
+  // In real mode the list arrives after the first render — pick the requested (or first) thread once it does.
+  const firstAvailableId = (requested ?? conversations[0])?.id;
+  const hasSelection = conversations.some((c) => c.id === selectedId);
+  useEffect(() => {
+    if (hasSelection || !firstAvailableId) return;
+    setSelectedId(firstAvailableId);
+    if (requested) setShowThreadOnMobile(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasSelection, firstAvailableId]);
 
   const conversation = conversations.find((c) => c.id === selectedId);
   const display = conversation ? conversationDisplay(conversation, getSubject) : null;
@@ -71,6 +94,7 @@ export default function DirectMessages() {
             showThreadOnMobile ? "hidden md:block" : "block"
           }`}
         >
+          {conversations.length === 0 && <p className="px-4 py-3 text-sm text-slate-400">{emptyText}</p>}
           {conversations.map((c) => {
             const d = conversationDisplay(c, getSubject);
             if (!d) return null;
@@ -128,7 +152,7 @@ export default function DirectMessages() {
                   </p>
                 )}
                 {messages.map((m, i) => {
-                  const isMine = m.senderRole === "student";
+                  const isMine = m.senderRole === viewerRole;
                   const prevDay = i > 0 ? formatMessageDay(messages[i - 1].timestamp) : null;
                   const day = formatMessageDay(m.timestamp);
                   return (

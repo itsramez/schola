@@ -606,6 +606,7 @@ function toTestEvent(raw: RawExam, myGrade?: RawExamGrade): TestEvent {
   return {
     id: raw.id,
     subjectId: raw.teacher_id,
+    classId: raw.class_id ?? undefined,
     title: raw.title,
     date: raw.date,
     kind: raw.kind,
@@ -619,6 +620,8 @@ function toTestEvent(raw: RawExam, myGrade?: RawExamGrade): TestEvent {
 function toQuiz(raw: RawQuiz, teacherName: string, attempt: RawQuizAttempt | undefined): Quiz {
   return {
     id: raw.id,
+    teacherId: raw.teacher_id,
+    classId: raw.class_id ?? undefined,
     teacherName,
     subjectLabel: raw.section ?? "Class",
     title: raw.title,

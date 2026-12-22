@@ -152,6 +152,7 @@ function RealMessagingProvider({ profile, children }: { profile: SchoolUserRecor
   const teachers = useMemo(() => allUsers.filter((u) => u.role === "teacher"), [allUsers]);
   const students = useMemo(() => allUsers.filter((u) => u.role === "student"), [allUsers]);
   const admins = useMemo(() => allUsers.filter((u) => u.role === "admin"), [allUsers]);
+  const parents = useMemo(() => allUsers.filter((u) => u.role === "parent"), [allUsers]);
   const { myEnrolledClasses } = useAppData();
 
   // The class chats this person can open, matching the database rule: a teacher has their own,
@@ -189,11 +190,12 @@ function RealMessagingProvider({ profile, children }: { profile: SchoolUserRecor
       otherName: string,
       otherRole: MessageAuthorRole,
       officeHours?: { start: string; end: string } | null,
+      subtitle?: string,
     ): Conversation => ({
       id: dmId(profile.id, otherId),
       kind: "real-dm",
       dmDisabled: false,
-      real: { otherUserId: otherId, otherUserName: otherName, otherUserRole: otherRole, officeHours },
+      real: { otherUserId: otherId, otherUserName: otherName, otherUserRole: otherRole, officeHours, subtitle },
     });
 
     const teacherOfficeHours = (t: SchoolUserRecord) =>
@@ -205,9 +207,14 @@ function RealMessagingProvider({ profile, children }: { profile: SchoolUserRecor
       return teachers.map((t) => asRealDm(t.id, t.name, "teacher", teacherOfficeHours(t)));
     }
     if (profile.role === "teacher") {
+      // The database only shows a teacher the parents of students in their own classes.
       return [
         ...otherAdmins.map((a) => asRealDm(a.id, a.name, "admin")),
         ...students.map((s) => asRealDm(s.id, s.name, "student")),
+        ...parents.map((p) => {
+          const child = p.linked_student_id ? usersById.get(p.linked_student_id) : undefined;
+          return asRealDm(p.id, p.name, "parent", null, child ? `Parent of ${child.name}` : "Parent");
+        }),
       ];
     }
     if (profile.role === "admin") {
@@ -217,8 +224,19 @@ function RealMessagingProvider({ profile, children }: { profile: SchoolUserRecor
         ...students.map((s) => asRealDm(s.id, s.name, "student")),
       ];
     }
+    if (profile.role === "parent") {
+      // A parent can message the teachers of their child's classes (matches the database rule).
+      return teachers
+        .filter((t) => channelTeacherIds?.has(t.id))
+        .map((t) => {
+          const subjectNames = [
+            ...new Set(myEnrolledClasses.filter((c) => c.teacherId === t.id).map((c) => c.subjectName)),
+          ];
+          return asRealDm(t.id, t.name, "teacher", teacherOfficeHours(t), subjectNames.join(", ") || "Teacher");
+        });
+    }
     return [];
-  }, [profile, teachers, students, admins]);
+  }, [profile, teachers, students, admins, parents, usersById, channelTeacherIds, myEnrolledClasses]);
 
   // Read-only oversight pairs: every student↔teacher DM a third party (admin: all; parent: their
   // own child) is allowed to observe but isn't a participant in — distinct from `conversations`,

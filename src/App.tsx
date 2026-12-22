@@ -13,6 +13,7 @@ import Agenda from "./pages/Agenda";
 import Classes from "./pages/Classes";
 import Assignments from "./pages/Assignments";
 import StudentQuizzes from "./pages/StudentQuizzes";
+import ParentGrades from "./pages/ParentGrades";
 import Messages from "./pages/Messages";
 import Announcements from "./pages/Announcements";
 import CalendarPage from "./pages/CalendarPage";
@@ -41,6 +42,7 @@ function SchoolAppRoutes() {
         <Route path="classes" element={<Classes />} />
         <Route path="assignments" element={<Assignments />} />
         <Route path="quizzes" element={<StudentQuizzes />} />
+        <Route path="grades" element={<ParentGrades />} />
         <Route path="messages" element={<Messages />} />
         <Route path="announcements" element={<Announcements />} />
         <Route path="calendar" element={<CalendarPage />} />

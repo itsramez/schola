@@ -9,7 +9,7 @@ import { MessageThread, EmptyThreadState } from "../components/messaging/ChatOve
 import { formatMessageDay, formatMessageTime } from "../dateUtils";
 import type { MessageAuthorRole } from "../types";
 
-type Tab = "class" | "students" | "admin";
+type Tab = "class" | "students" | "parents" | "admin";
 
 export default function TeacherMessages() {
   const [tab, setTab] = useState<Tab>("class");
@@ -42,6 +42,7 @@ export default function TeacherMessages() {
           [
             { key: "class", label: "My Class" },
             { key: "students", label: "Students" },
+            { key: "parents", label: "Parents" },
             { key: "admin", label: "Admin" },
           ] as const
         ).map((t) => (
@@ -63,6 +64,12 @@ export default function TeacherMessages() {
         {tab === "class" && <MyClassChannel />}
         {tab === "students" && (
           <TeacherDMs filterRole="student" emptyText="No students yet — ask an admin to add one." />
+        )}
+        {tab === "parents" && (
+          <TeacherDMs
+            filterRole="parent"
+            emptyText="No parents yet — a parent shows up here once their account is linked to one of your students."
+          />
         )}
         {tab === "admin" && <TeacherDMs filterRole="admin" emptyText="No admin account in your school yet." />}
       </div>
@@ -95,7 +102,7 @@ function OfficeHoursPanel({ onClose }: { onClose: () => void }) {
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-4 mb-4 shrink-0">
       <div className="flex items-center justify-between mb-2">
-        <p className="font-semibold text-slate-800 text-sm">When can students message you?</p>
+        <p className="font-semibold text-slate-800 text-sm">When can students and parents message you?</p>
         <label className="flex items-center gap-2 text-xs text-slate-500">
           <input
             type="checkbox"
@@ -128,7 +135,7 @@ function OfficeHoursPanel({ onClose }: { onClose: () => void }) {
           </label>
         </div>
       ) : (
-        <p className="text-xs text-slate-400">Students can message you any time.</p>
+        <p className="text-xs text-slate-400">Students and parents can message you any time.</p>
       )}
       {error && <p className="text-xs text-red-500 mt-2">{error}</p>}
       <div className="flex items-center gap-2 mt-3">
@@ -257,7 +264,10 @@ function TeacherDMs({
               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-navy/10 text-navy font-semibold text-xs">
                 {initials(name)}
               </div>
-              <p className="text-sm font-semibold text-slate-800 truncate">{name}</p>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-slate-800 truncate">{name}</p>
+                {c.real?.subtitle && <p className="text-[11px] text-slate-400 truncate">{c.real.subtitle}</p>}
+              </div>
             </button>
           );
         })}
@@ -273,7 +283,10 @@ function TeacherDMs({
               >
                 ← Back
               </button>
-              <p className="font-semibold text-slate-800 truncate">{conversation.real?.otherUserName}</p>
+              <div className="min-w-0">
+                <p className="font-semibold text-slate-800 truncate">{conversation.real?.otherUserName}</p>
+                {conversation.real?.subtitle && <p className="text-xs text-slate-400">{conversation.real.subtitle}</p>}
+              </div>
             </div>
             <MessageThread messages={messages} isMine={(m) => m.senderRole === "teacher"} />
             <ComposeBox onSend={(text) => postDirectMessageAs(conversation.id, "teacher", text)} />

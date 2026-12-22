@@ -2,6 +2,7 @@ import { useState } from "react";
 import { CalendarClock, CheckCircle2, FileQuestion, Target, Trophy, XCircle } from "lucide-react";
 import { useAppData } from "../store/AppDataContext";
 import { formatFullDate } from "../dateUtils";
+import { weightedAverage, weightedGradeItems } from "../grades";
 import type { ExamKind, Quiz } from "../types";
 
 type Tab = "quizzes" | "exams";
@@ -12,13 +13,6 @@ const EXAM_KIND_LABEL: Record<ExamKind, string> = {
   final: "Final",
   exam: "Exam",
 };
-
-/** Σ(pct × weight) / Σ(weight) — matches the teacher's Gradebook formula. */
-function weightedAverage(items: { pct: number; weight: number }[]): number | null {
-  const totalWeight = items.reduce((sum, i) => sum + i.weight, 0);
-  if (totalWeight <= 0) return null;
-  return items.reduce((sum, i) => sum + i.pct * i.weight, 0) / totalWeight;
-}
 
 export default function StudentQuizzes() {
   const { quizzes, tests, gradebookFeatureEnabled } = useAppData();
@@ -41,15 +35,7 @@ export default function StudentQuizzes() {
   const avgPct = totalOutOf === 0 ? 0 : Math.round((totalScore / totalOutOf) * 100);
   const completionPct = quizzes.length === 0 ? 0 : Math.round((taken.length / quizzes.length) * 100);
 
-  const weightedItems = [
-    ...quizzes
-      .filter((q) => q.myAttempt && (q.myWeightPercent ?? q.weightPercent))
-      .map((q) => ({ pct: (q.myAttempt!.score / q.myAttempt!.outOf) * 100, weight: (q.myWeightPercent ?? q.weightPercent)! })),
-    ...tests
-      .filter((t) => t.myGrade && (t.myWeightPercent ?? t.weightPercent))
-      .map((t) => ({ pct: (t.myGrade!.score / t.myGrade!.outOf) * 100, weight: (t.myWeightPercent ?? t.weightPercent)! })),
-  ];
-  const overallWeightedPct = weightedAverage(weightedItems);
+  const overallWeightedPct = weightedAverage(weightedGradeItems(quizzes, tests));
 
   return (
     <div className="flex flex-col h-[calc(100vh-8rem)] md:h-[calc(100vh-6rem)]">

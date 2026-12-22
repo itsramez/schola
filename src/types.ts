@@ -132,6 +132,8 @@ export type ExamKind = "quiz" | "midterm" | "final" | "exam";
 export interface TestEvent {
   id: string;
   subjectId: string;
+  /** Present for a real (Supabase-backed) exam scoped to a class. */
+  classId?: string;
   title: string;
   date: string;
   kind?: ExamKind;
@@ -186,7 +188,7 @@ export interface Announcement {
  */
 export type ChannelMode = "open" | "teacher_only" | "closed";
 
-export type MessageAuthorRole = "teacher" | "student" | "admin";
+export type MessageAuthorRole = "teacher" | "student" | "admin" | "parent";
 
 export interface PollOption {
   id: string;
@@ -259,6 +261,8 @@ export interface Conversation {
     observedStudentName?: string;
     /** Present when the other side is a teacher who has set office hours — null/absent means no restriction. */
     officeHours?: { start: string; end: string } | null;
+    /** A short line under the name, e.g. the subjects a teacher teaches the child, or whose parent someone is. */
+    subtitle?: string;
   };
 }
 
@@ -310,6 +314,10 @@ export interface QuizAttempt {
 
 export interface Quiz {
   id: string;
+  /** Present for a real (Supabase-backed) quiz. */
+  teacherId?: string;
+  /** Present for a real (Supabase-backed) quiz scoped to a class. */
+  classId?: string;
   teacherName: string;
   subjectLabel: string;
   title: string;

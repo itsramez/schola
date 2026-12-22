@@ -1,4 +1,5 @@
 import {
+  Award,
   Bell,
   BookOpen,
   Calendar,
@@ -96,13 +97,27 @@ export const adminMoreNavItems: NavItem[] = [
   { label: "Insights", path: "/admin-insights", icon: LineChart },
 ];
 
-/** Parent can see their child's calendar, announcements, and a read-only view of their child's messages. */
+/** Parent sees their child's grades, calendar and announcements, messages the child's teachers, and can look over the child's chats. */
 export const parentNavItems: NavItem[] = [
   { label: "Home", path: "/", icon: Home },
+  { label: "Grades", path: "/grades", icon: Award },
+  { label: "Messages", path: "/messages", icon: MessageSquare },
   { label: "Calendar", path: "/calendar", icon: Calendar },
   { label: "Announcements", path: "/announcements", icon: Megaphone },
+  { label: "Profile", path: "/profile", icon: User },
+];
+
+/** Compact mobile bottom nav for parents — Calendar and Announcements live in the "More" sheet. */
+export const parentBottomNavItems: NavItem[] = [
+  { label: "Home", path: "/", icon: Home },
+  { label: "Grades", path: "/grades", icon: Award },
   { label: "Messages", path: "/messages", icon: MessageSquare },
   { label: "Profile", path: "/profile", icon: User },
+];
+
+export const parentMoreNavItems: NavItem[] = [
+  { label: "Calendar", path: "/calendar", icon: Calendar },
+  { label: "Announcements", path: "/announcements", icon: Megaphone },
 ];
 
 const SIDEBAR_NAV: Record<UserRole, NavItem[]> = {
@@ -116,14 +131,14 @@ const BOTTOM_NAV: Record<UserRole, NavItem[]> = {
   student: bottomNavItems,
   teacher: staffNavItems,
   admin: adminBottomNavItems,
-  parent: parentNavItems,
+  parent: parentBottomNavItems,
 };
 
 const MORE_NAV: Record<UserRole, NavItem[]> = {
   student: moreNavItems,
   teacher: [],
   admin: adminMoreNavItems,
-  parent: [],
+  parent: parentMoreNavItems,
 };
 
 export function navItemsForRole(role: UserRole): NavItem[] {
