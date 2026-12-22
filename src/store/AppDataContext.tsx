@@ -597,8 +597,9 @@ function toAnnouncement(raw: RawAnnouncement): Announcement {
   };
 }
 
-function toQuizQuestion(q: RawQuiz["questions"][number]): QuizQuestion {
-  return { id: q.id, text: q.text, options: q.options, correctIndex: q.correctIndex };
+/** Quizzes read from the database carry no answers; the key comes from the student's scored attempt (-1 = unknown). */
+function toQuizQuestion(q: RawQuiz["questions"][number], key?: number | null): QuizQuestion {
+  return { id: q.id, text: q.text, options: q.options, correctIndex: key ?? q.correctIndex ?? -1 };
 }
 
 function toTestEvent(raw: RawExam, myGrade?: RawExamGrade): TestEvent {
@@ -622,7 +623,7 @@ function toQuiz(raw: RawQuiz, teacherName: string, attempt: RawQuizAttempt | und
     subjectLabel: raw.section ?? "Class",
     title: raw.title,
     dueDate: raw.due_date ?? undefined,
-    questions: raw.questions.map(toQuizQuestion),
+    questions: raw.questions.map((q, i) => toQuizQuestion(q, attempt?.correct_indexes?.[i])),
     myAttempt: attempt
       ? { answers: attempt.answers, score: attempt.score, outOf: attempt.out_of, submittedAt: attempt.submitted_at }
       : undefined,
@@ -1997,18 +1998,11 @@ function RealAppDataProvider({ profile, children }: { profile: SchoolUserRecord;
 
   const submitQuizAnswers = async (quizId: string, answers: number[]): Promise<QuizSubmitResult> => {
     if (!perspectiveStudentId) throw new Error("Only a student can take a quiz");
-    const raw = rawQuizzes.find((q) => q.id === quizId);
-    if (!raw) throw new Error("Quiz not found");
-    const result = scoreQuiz(raw.questions.map(toQuizQuestion), answers);
-    const row = await submitQuizAttempt({
-      quizId,
-      studentId: perspectiveStudentId,
-      answers,
-      score: result.score,
-      outOf: result.outOf,
-    });
+    if (!rawQuizzes.some((q) => q.id === quizId)) throw new Error("Quiz not found");
+    // The database scores the answers; the saved row carries the score and the answer key.
+    const row = await submitQuizAttempt({ quizId, studentId: perspectiveStudentId, answers });
     setRawQuizAttempts((prev) => (prev.some((x) => x.id === row.id) ? prev : [...prev, row]));
-    return result;
+    return { score: row.score, outOf: row.out_of };
   };
 
   const setAssignmentStatus = (id: string, status: AssignmentStatus) => {

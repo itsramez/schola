@@ -4,7 +4,8 @@ export interface RawQuizQuestion {
   id: string;
   text: string;
   options: string[];
-  correctIndex: number;
+  /** Sent when a teacher saves a quiz. The database moves it into quiz_answer_keys, so quizzes read back never include it. */
+  correctIndex?: number;
 }
 
 export interface RawQuiz {
@@ -25,8 +26,11 @@ export interface RawQuizAttempt {
   quiz_id: string;
   student_id: string;
   answers: number[];
+  /** Set by the database from the quiz's answer key, never by the client. */
   score: number;
   out_of: number;
+  /** The answer key, copied onto the attempt when it's scored, for reviewing answers afterwards. */
+  correct_indexes: number[] | null;
   submitted_at: string;
 }
 
@@ -84,12 +88,11 @@ export async function fetchQuizAttempts(): Promise<RawQuizAttempt[]> {
   return data as RawQuizAttempt[];
 }
 
+/** Saves a student's answers. The database scores them, so the returned row carries the score. */
 export async function submitQuizAttempt(input: {
   quizId: string;
   studentId: string;
   answers: number[];
-  score: number;
-  outOf: number;
 }): Promise<RawQuizAttempt> {
   if (!supabase) throw new Error("Supabase is not configured");
   const { data, error } = await supabase
@@ -99,8 +102,6 @@ export async function submitQuizAttempt(input: {
         quiz_id: input.quizId,
         student_id: input.studentId,
         answers: input.answers,
-        score: input.score,
-        out_of: input.outOf,
       },
     ])
     .select()

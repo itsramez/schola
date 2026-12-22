@@ -17,6 +17,7 @@ import type {
 } from "../types";
 import { nowLocalIso } from "../dateUtils";
 import { useAuth } from "./AuthContext";
+import { useAppData } from "./AppDataContext";
 import { isSupabaseConfigured } from "../lib/supabaseClient";
 import { listUsers, subscribeToUsers, type SchoolUserRecord } from "../services/usersService";
 import {
@@ -151,10 +152,19 @@ function RealMessagingProvider({ profile, children }: { profile: SchoolUserRecor
   const teachers = useMemo(() => allUsers.filter((u) => u.role === "teacher"), [allUsers]);
   const students = useMemo(() => allUsers.filter((u) => u.role === "student"), [allUsers]);
   const admins = useMemo(() => allUsers.filter((u) => u.role === "admin"), [allUsers]);
+  const { myEnrolledClasses } = useAppData();
+
+  // The class chats this person can open, matching the database rule: a teacher has their own,
+  // a student (or their parent) has those of the teachers of their classes, an admin has all.
+  const channelTeacherIds = useMemo((): Set<string> | null => {
+    if (profile.role === "admin") return null;
+    if (profile.role === "teacher") return new Set([profile.id]);
+    return new Set(myEnrolledClasses.map((c) => c.teacherId));
+  }, [profile, myEnrolledClasses]);
 
   const channels: ClassChannel[] = useMemo(
     () =>
-      teachers.map((t) => {
+      teachers.filter((t) => !channelTeacherIds || channelTeacherIds.has(t.id)).map((t) => {
         const matched = subjects.find((s) => s.name.toLowerCase() === (t.subject_name ?? "").toLowerCase());
         return {
           id: `class-${t.id}`,
@@ -170,7 +180,7 @@ function RealMessagingProvider({ profile, children }: { profile: SchoolUserRecor
           },
         };
       }),
-    [teachers],
+    [teachers, channelTeacherIds],
   );
 
   const conversations: Conversation[] = useMemo(() => {
